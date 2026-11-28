@@ -325,7 +325,7 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
   return { submitFiling, refreshFilingStatus };
 }
 
-// Filing loader (Slice 6). Runs inside the composition's transaction, behind the same tenancy and RLS as the rest of the app: every query is scoped to the tenant the access handler selected, and the tax_filings table enforces tenant_id = current_tenant_id() at the database level.
+// Filing loader (Slice 6). Runs inside the composition's transaction, behind the same tenancy and RLS as the rest of the app: every query is scoped to the tenant the access handler selected, and the tax_filings table enforces business-owner-only access per tenant through payrollcheck.is_business_owner_of at the database level.
   // The TaxBandits sandbox client is injected as a factory. Without one, submit-filing only queues the filing and refresh-status reports the service unavailable, so the queue works before any token exchange is wired and no filing leaves the repo without a configured sandbox client.
   const FILING_ROW_COLUMNS = [
       'filing_id',
