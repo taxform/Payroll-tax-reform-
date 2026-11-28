@@ -46,8 +46,12 @@ test('filing migration creates the tenant-scoped filings queue', () => {
   assert.ok(migration.includes("form in ('941', '940', 'W-2')"));
   assert.ok(migration.includes("status in ('queued', 'submitted', 'accepted', 'rejected', 'failed')"));
   assert.match(migration, /alter table payrollcheck\.tax_filings enable row level security/);
-  assert.ok(migration.includes('app_payrollcheck_rw_tax_filings'));
-  assert.ok(migration.includes('payrollcheck.current_tenant_id()'));
+  assert.ok(migration.includes('app_tax_filings_select'));
+  assert.ok(migration.includes('app_tax_filings_insert'));
+  assert.ok(migration.includes('app_tax_filings_update'));
+  assert.ok(migration.includes('grant select, insert, update on payrollcheck.tax_filings to payrollcheck_app'));
+  assert.ok(migration.includes("is_business_owner_of(nullif(current_setting('payrollcheck.current_subject_id', true), ''), tenant_id)"));
+  assert.doesNotMatch(migration, /app_payrollcheck_rw|current_tenant_id/);
 });
 
 test('filing migration adds the missing company contact fields', () => {
