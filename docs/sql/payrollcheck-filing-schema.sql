@@ -34,15 +34,27 @@ create index if not exists tax_filings_tenant_created_idx
   on payrollcheck.tax_filings (tenant_id, created_at desc);
 
 alter table payrollcheck.tax_filings enable row level security;
+alter table payrollcheck.tax_filings force row level security;
 
 revoke all on payrollcheck.tax_filings from public;
 
-grant select, insert, update on payrollcheck.tax_filings to app_payrollcheck_rw;
+grant select, insert, update on payrollcheck.tax_filings to payrollcheck_app;
 
-create policy app_payrollcheck_rw_tax_filings on payrollcheck.tax_filings
-  for all to app_payrollcheck_rw
-  using (tenant_id = payrollcheck.current_tenant_id())
-  with check (tenant_id = payrollcheck.current_tenant_id());
+drop policy if exists app_tax_filings_select on payrollcheck.tax_filings;
+create policy app_tax_filings_select on payrollcheck.tax_filings
+  for select to payrollcheck_app
+  using (payrollcheck.is_business_owner_of(nullif(current_setting('payrollcheck.current_subject_id', true), ''), tenant_id));
+
+drop policy if exists app_tax_filings_insert on payrollcheck.tax_filings;
+create policy app_tax_filings_insert on payrollcheck.tax_filings
+  for insert to payrollcheck_app
+  with check (payrollcheck.is_business_owner_of(nullif(current_setting('payrollcheck.current_subject_id', true), ''), tenant_id));
+
+drop policy if exists app_tax_filings_update on payrollcheck.tax_filings;
+create policy app_tax_filings_update on payrollcheck.tax_filings
+  for update to payrollcheck_app
+  using (payrollcheck.is_business_owner_of(nullif(current_setting('payrollcheck.current_subject_id', true), ''), tenant_id))
+  with check (payrollcheck.is_business_owner_of(nullif(current_setting('payrollcheck.current_subject_id', true), ''), tenant_id));
 
 alter table payrollcheck.access_audit
   drop constraint if exists access_audit_action_check,
