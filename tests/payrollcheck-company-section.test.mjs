@@ -44,7 +44,8 @@ function buildDocument(created) {
     'tenant-select', 'company-section', 'company-status', 'company-form',
     'company-legal-name', 'company-ein', 'company-address-line1',
     'company-address-line2', 'company-city', 'company-state',
-    'company-postal-code', 'company-pay-schedule', 'company-message',
+    'company-postal-code', 'company-pay-schedule', 'company-contact-email',
+    'company-contact-phone', 'company-business-type', 'company-signing-authority', 'company-message',
     'modules-section', 'modules-list', 'logout-button',
   ];
   for (const id of ids) {
@@ -82,6 +83,10 @@ const companyFixture = {
   einMasked: '*****6789',
   address: { line1: '1 Main St', line2: '', city: 'Albany', state: 'NY', postalCode: '12201' },
   paySchedule: 'biweekly',
+  contactEmail: 'owner@example.com',
+  contactPhone: '5185550100',
+  businessType: 'llc',
+  signingAuthority: 'Jane Owner',
 };
 
 async function loadDashboard() {
@@ -117,10 +122,14 @@ test('company profile form becomes visible when the dashboard renders', async ()
   // so unhiding the section is what makes them reachable.
   const start = appHtml.indexOf('id="company-section"');
   const sectionHtml = appHtml.slice(start, appHtml.indexOf('</section>', start));
-  for (const fieldId of ['company-legal-name', 'company-ein', 'company-address-line1', 'company-city', 'company-state', 'company-postal-code', 'company-pay-schedule']) {
+  for (const fieldId of ['company-legal-name', 'company-ein', 'company-address-line1', 'company-city', 'company-state', 'company-postal-code', 'company-pay-schedule', 'company-contact-email', 'company-contact-phone', 'company-business-type', 'company-signing-authority']) {
     assert.ok(sectionHtml.includes(`id="${fieldId}"`), `${fieldId} should be inside #company-section`);
   }
   assert.equal(document.getElementById('company-legal-name').value, 'Acme Corp', 'saved profile is prefilled once the section is shown');
+  assert.equal(document.getElementById('company-contact-email').value, 'owner@example.com', 'contact email is prefilled from the saved profile');
+  assert.equal(document.getElementById('company-contact-phone').value, '5185550100', 'contact phone is prefilled from the saved profile');
+  assert.equal(document.getElementById('company-business-type').value, 'llc', 'business type is prefilled from the saved profile');
+  assert.equal(document.getElementById('company-signing-authority').value, 'Jane Owner', 'signing authority is prefilled from the saved profile');
 
   // The Modules card is the user's route to the form: its link targets
   // #company-section, which is only a usable target once it is unhidden.

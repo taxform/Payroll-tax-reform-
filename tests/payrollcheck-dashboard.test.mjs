@@ -102,12 +102,16 @@ test('buildDashboardSummary: counts, totals and the module catalogue', () => {
   const taxCenter = payroll.find((m) => m.id === 'tax-center');
 assert.equal(taxCenter.status, 'available');
 assert.equal(taxCenter.slice, 5);
-const laterPayroll = payroll.filter((m) => m.id !== 'pay-runs' && m.id !== 'tax-center');
-  assert.ok(laterPayroll.every((m) => m.status === 'coming_soon'));
-  assert.deepEqual(
-    laterPayroll.map((m) => m.slice),
-    [6],
-  );
+const filing = payroll.find((m) => m.id === 'filing');
+  assert.equal(filing.status, 'available');
+  assert.equal(filing.slice, 6);
+  assert.equal(filing.href, '#filing');
+  assert.match(filing.note, /941/);
+  assert.match(filing.note, /940/);
+  assert.match(filing.note, /W-2/);
+  assert.match(filing.note, /TaxBandits sandbox/);
+  const laterPayroll = payroll.filter((m) => m.id !== 'pay-runs' && m.id !== 'tax-center' && m.id !== 'filing');
+  assert.deepEqual(laterPayroll, []);
 });
 
 test('buildDashboardSummary: employee counts come from the selected tenant only, and default to zero', () => {
