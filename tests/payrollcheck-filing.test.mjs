@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TAX_BANDITS_SANDBOX_BASE_URL,
+  TAX_BANDITS_SANDBOX_API_BASE_URL,
   FILING_ENVIRONMENT,
   FILING_SANDBOX_NOTICE,
   FILING_FEE_NOTE,
@@ -52,6 +53,9 @@ test('filing is sandbox only and carries no per-form fee', () => {
   assert.match(FILING_FEE_NOTE, /\$299\/year/);
   assert.match(FILING_FEE_NOTE, /no per-form fee/);
 });
+test('sandbox API base URL is the documented TaxBandits version', () => {
+  assert.equal(TAX_BANDITS_SANDBOX_API_BASE_URL, 'https://testapi.taxbandits.com/v1.7.3');
+})
 
 test('parseFilingRequest accepts a queue request', () => {
   const parsed = parseFilingRequest({ tenantId: 'tenant-1', action: 'queue' });
@@ -226,10 +230,10 @@ test('filing queue item never stores the signing PIN', () => {
 });
 
 test('filing endpoint paths are sandbox paths per form', () => {
-  assert.equal(filingCreatePath('941'), '/v1/Form941/Create');
-  assert.equal(filingCreatePath('940'), '/v1/Form940/Create');
-  assert.equal(filingCreatePath('W-2'), '/v1/FormW2/Create');
-  assert.equal(filingStatusPath('941', 'sub-1'), '/v1/Form941/Status?SubmissionId=sub-1');
+  assert.equal(filingCreatePath('941'), '/v1.7.3/Form941/Create');
+  assert.equal(filingCreatePath('940'), '/v1.7.3/Form940/Create');
+  assert.equal(filingCreatePath('W-2'), '/v1.7.3/FormW2/Create');
+  assert.equal(filingStatusPath('941', 'sub-1'), '/v1.7.3/Form941/Status?SubmissionId=sub-1');
   assert.throws(() => filingCreatePath('1040'), /unsupported filing form/);
 });
 
@@ -262,7 +266,7 @@ test('sandbox client submits only to the sandbox host', async () => {
   assert.equal(result.submissionId, 'sub-1');
   assert.equal(result.status, 'submitted');
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://testapi.taxbandits.com/v1/Form941/Create');
+  assert.equal(calls[0].url, 'https://testapi.taxbandits.com/v1.7.3/Form941/Create');
   assert.equal(calls[0].options.method, 'POST');
   assert.equal(calls[0].options.headers.Authorization, 'Bearer sandbox-token');
   assert.ok(calls[0].options.body.includes('462.15'));
@@ -385,7 +389,7 @@ test('sandbox client refreshes status from the sandbox only', async () => {
   const result = await client.refreshFilingStatus({ form: '941', submissionId: 'sub-1' });
   assert.equal(result.ok, true);
   assert.equal(result.status, 'accepted');
-  assert.equal(calls[0], 'https://testapi.taxbandits.com/v1/Form941/Status?SubmissionId=sub-1');
+  assert.equal(calls[0], 'https://testapi.taxbandits.com/v1.7.3/Form941/Status?SubmissionId=sub-1');
 });
 
 test('sandbox client refuses a production host and reports a missing token', async () => {
