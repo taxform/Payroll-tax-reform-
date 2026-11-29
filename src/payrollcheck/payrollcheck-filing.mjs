@@ -22,7 +22,7 @@ import { BUSINESS_TYPES, loadCompanyByTenant, normalizeEin } from './payrollchec
 import { createTaxCenterLoader } from './payrollcheck-tax-center.mjs';
 
 export const TAX_BANDITS_SANDBOX_BASE_URL = 'https://testapi.taxbandits.com';
-export const TAX_BANDITS_SANDBOX_API_BASE_URL = `${TAX_BANDITS_SANDBOX_BASE_URL}/v1`;
+export const TAX_BANDITS_SANDBOX_API_BASE_URL = `${TAX_BANDITS_SANDBOX_BASE_URL}/v1.7.3`;
 export const TAX_BANDITS_SANDBOX_HOST = 'testapi.taxbandits.com';
 export const FILING_ENVIRONMENT = 'sandbox';
 export const FILING_SANDBOX_NOTICE = 'TEST system only, nothing reaches the IRS.';
@@ -258,14 +258,14 @@ export function buildFilingQueueItem({ tenantId, form, taxYear, quarter, totalTa
 export function filingCreatePath(form) {
   if (!FILING_FORMS.includes(form)) throw new TypeError(`unsupported filing form: ${form}`);
   const resource = form === 'W-2' ? 'FormW2' : `Form${form}`;
-  return `/v1/${resource}/Create`;
+  return `/v1.7.3/${resource}/Create`;
 }
 
 export function filingStatusPath(form, submissionId) {
   if (!FILING_FORMS.includes(form)) throw new TypeError(`unsupported filing form: ${form}`);
   if (!isNonEmptyString(submissionId)) throw new TypeError('submissionId is required');
   const resource = form === 'W-2' ? 'FormW2' : `Form${form}`;
-  return `/v1/${resource}/Status?SubmissionId=${encodeURIComponent(submissionId)}`;
+  return `/v1.7.3/${resource}/Status?SubmissionId=${encodeURIComponent(submissionId)}`;
 }
 
 // Map a provider status string onto a filing status. Unknown provider statuses
