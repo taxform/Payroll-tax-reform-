@@ -298,6 +298,73 @@ test('sandbox client falls back to the generic reason when a rejection carries n
   assert.equal(result.detail, 'taxbandits_rejected');
 });
 
+test('sandbox client reads the detail from StatusMessage', async () => {
+  const body = { Status: 'Rejected', StatusMessage: 'Business validation failed: the EIN is not valid' };
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => JSON.stringify(body), json: async () => body });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'Business validation failed: the EIN is not valid');
+});
+
+test('sandbox client reads the detail from FormRecords.Errors', async () => {
+  const body = { Status: 'Rejected', FormRecords: { Errors: [{ Id: 'ERR-1', Name: 'FormRecords', Message: 'Address line 1 is required' }] } };
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => JSON.stringify(body), json: async () => body });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'Address line 1 is required');
+});
+
+test('sandbox client reads the detail from FormRecords.ErrorRecords', async () => {
+  const body = { Status: 'Rejected', FormRecords: { ErrorRecords: [{ RecordId: 'record-1', Errors: [{ Id: 'ERR-2', Name: 'Business', Message: 'Business type is invalid' }] }] } };
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => JSON.stringify(body), json: async () => body });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'Business type is invalid');
+});
+
+test('sandbox client reads the detail from Form941Records', async () => {
+  const body = { Status: 'Rejected', Form941Records: [{ Errors: [{ Id: 'ERR-3', Name: 'Form941', Message: 'Quarter 4 total does not match' }] }] };
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => JSON.stringify(body), json: async () => body });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'Quarter 4 total does not match');
+  assert.equal(result.rawBody, JSON.stringify(body));
+});
+
+test('sandbox client reads the detail from a single Errors object', async () => {
+  const body = { Status: 'Rejected', Errors: { Id: 'ERR-4', Name: 'Single', Message: 'Single error object message' } };
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => JSON.stringify(body), json: async () => body });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'Single error object message');
+});
+
+test('sandbox client falls back to taxbandits_rejected when the rejection has no error shape at all', async () => {
+  const body = { Status: 'Rejected' };
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => JSON.stringify(body), json: async () => body });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'taxbandits_rejected');
+});
+
 test('sandbox client surfaces the TaxBandits error detail when a refresh is rejected', async () => {
   const fetchImpl = async () => ({ ok: false, status: 400, json: async () => ({ Errors: [{ Message: 'Given quarter is invalid' }] }) });
   const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
@@ -621,6 +688,16 @@ test('filing loader surfaces the sandbox rejection detail when a submit is rejec
   const loader = createFilingLoader({ query, createTaxBanditsClient: () => fake.client, loadTaxCenter });
   const result = await loader.loadFiling(SUBMIT_ARGS);
   assertFilingError(result, 503, 'Given quarter is invalid');
+  assert.equal(calls.some((call) => call.sql.includes("SET status = 'failed'")), true);
+});
+
+test('filing loader surfaces the nested Form941Records detail from a sandbox rejection', async () => {
+  const { query, calls } = makeFilingQuery();
+  const body = { Status: 'Rejected', Form941Records: [{ Errors: [{ Id: 'ERR-3', Name: 'Form941', Message: 'Quarter 4 total does not match' }] }] };
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => JSON.stringify(body), json: async () => body });
+  const loader = createFilingLoader({ query, createTaxBanditsClient: () => createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' }), loadTaxCenter });
+  const result = await loader.loadFiling(SUBMIT_ARGS);
+  assertFilingError(result, 503, 'Quarter 4 total does not match');
   assert.equal(calls.some((call) => call.sql.includes("SET status = 'failed'")), true);
 });
 
