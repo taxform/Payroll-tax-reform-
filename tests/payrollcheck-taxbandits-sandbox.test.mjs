@@ -22,9 +22,9 @@ const SANDBOX_ENV = Object.freeze({
   TAXBANDITS_SANDBOX_CLIENT_SECRET: CLIENT_SECRET,
   TAXBANDITS_SANDBOX_USER_TOKEN: USER_TOKEN,
 });
-const SANDBOX_FORM_941_URL = 'https://testapi.taxbandits.com/v1/Form941/Create';
+const SANDBOX_FORM_941_URL = 'https://testapi.taxbandits.com/v1.7.3/Form941/Create';
 const SANDBOX_FORM_941_STATUS_URL =
-  'https://testapi.taxbandits.com/v1/Form941/Status?SubmissionId=sub-1';
+  'https://testapi.taxbandits.com/v1.7.3/Form941/Status?SubmissionId=sub-1';
 
 // Decode a JWS and check its HS256 signature against the client secret.
 function verifySandboxJws(jws) {
