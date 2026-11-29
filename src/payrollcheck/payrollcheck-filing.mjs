@@ -291,6 +291,14 @@ function assertSandboxUrl(url) {
 // supplies the global fetch and the server-side access token, and this module
 // never sees a client id, secret or user token. The PIN travels in the request
 // body only and is never logged or stored by this client.
+function extractTaxBanditsErrorDetail(body) {
+  const errors = Array.isArray(body?.Errors) ? body.Errors : [];
+  const firstErrorMessage = errors.find((entry) => typeof entry?.Message === 'string' && entry.Message.trim().length > 0)?.Message;
+  const topLevelMessage = typeof body?.Message === 'string' && body.Message.trim().length > 0 ? body.Message : null;
+  const message = firstErrorMessage ?? topLevelMessage;
+  return (message ? message.trim() : 'taxbandits_rejected').slice(0, 500);
+}
+
 export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken, baseUrl = TAX_BANDITS_SANDBOX_BASE_URL } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('fetch is required');
   if (typeof getAccessToken !== 'function') throw new TypeError('getAccessToken is required');
@@ -305,7 +313,7 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
       body: JSON.stringify(payload),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: 'taxbandits_rejected', statusCode: response.status };
+    if (!response.ok) return { ok: false, error: 'taxbandits_rejected', statusCode: response.status, detail: extractTaxBanditsErrorDetail(body) };
     const submissionId = typeof body?.SubmissionId === 'string' ? body.SubmissionId : null;
     return { ok: true, submissionId, status: 'submitted', providerStatus: typeof body?.Status === 'string' ? body.Status : null };
   }
@@ -317,7 +325,7 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
       headers: { Authorization: `Bearer ${token}` },
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: 'taxbandits_rejected', statusCode: response.status };
+    if (!response.ok) return { ok: false, error: 'taxbandits_rejected', statusCode: response.status, detail: extractTaxBanditsErrorDetail(body) };
     const parsed = parseTaxBanditsStatus(body);
     if (!parsed.ok) return { ok: false, error: 'status' };
     return { ok: true, status: parsed.status, providerStatus: typeof body?.Status === 'string' ? body.Status : null };
@@ -458,7 +466,7 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
                               `UPDATE payrollcheck.tax_filings SET status = 'failed', updated_at = NOW() WHERE filing_id = $1 AND tenant_id = $2`,
                               [filingRow.filing_id, tenantId],
                             );
-                    return { ok: false, status: 503, error: submitted?.error ?? 'taxbandits_rejected' };
+                    return { ok: false, status: 503, error: submitted?.detail ?? submitted?.error ?? 'taxbandits_rejected' };
             }
             const updated = await query(
                     `UPDATE payrollcheck.tax_filings SET status = 'submitted', sandbox_submission_id = $1, submitted_at = NOW(), updated_at = NOW() WHERE filing_id = $2 AND tenant_id = $3 RETURNING ${FILING_ROW_COLUMNS}`,
@@ -484,7 +492,7 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
                     refreshed = { ok: false, error: 'taxbandits_rejected' };
             }
             if (!refreshed || refreshed.ok !== true) {
-                    return { ok: false, status: 503, error: refreshed?.error ?? 'taxbandits_rejected' };
+                    return { ok: false, status: 503, error: refreshed?.detail ?? refreshed?.error ?? 'taxbandits_rejected' };
             }
             if (refreshed.status !== 'submitted' && refreshed.status !== 'accepted' && refreshed.status !== 'rejected') {
                     return { ok: true, filing: toFilingResponse(row) };
