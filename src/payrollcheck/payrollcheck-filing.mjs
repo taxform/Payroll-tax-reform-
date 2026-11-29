@@ -291,12 +291,83 @@ function assertSandboxUrl(url) {
 // supplies the global fetch and the server-side access token, and this module
 // never sees a client id, secret or user token. The PIN travels in the request
 // body only and is never logged or stored by this client.
+// First non-empty Message from an Errors value that may be an array or a
+// single object. TaxBandits returns Errors in both shapes.
+function firstTaxBanditsErrorMessage(errors) {
+  if (Array.isArray(errors)) {
+    const entry = errors.find((item) => typeof item?.Message === 'string' && item.Message.trim().length > 0);
+    return entry ? entry.Message.trim() : null;
+  }
+  if (errors && typeof errors === 'object' && typeof errors.Message === 'string' && errors.Message.trim().length > 0) {
+    return errors.Message.trim();
+  }
+  return null;
+}
+
+// First non-empty Message from a records array (FormRecords.ErrorRecords,
+// Form941Records). Each record carries its own Errors value.
+function firstTaxBanditsRecordErrorMessage(records) {
+  if (!Array.isArray(records)) return null;
+  for (const record of records) {
+    const message = firstTaxBanditsErrorMessage(record?.Errors);
+    if (message) return message;
+  }
+  return null;
+}
+
+// Read the sandbox response as text first so the raw rejection is kept for
+// logging; fall back to json() for callers (tests) that only provide it.
+async function readTaxBanditsResponseBody(response) {
+  if (typeof response?.text === 'function') {
+    const rawBody = await response.text().catch(() => '');
+    let body = {};
+    try {
+      body = rawBody ? JSON.parse(rawBody) : {};
+    } catch {
+      body = {};
+    }
+    return { body, rawBody: typeof rawBody === 'string' ? rawBody : '' };
+  }
+  if (typeof response?.json === 'function') {
+    const body = await response.json().catch(() => ({}));
+    return { body: body ?? {}, rawBody: body ? JSON.stringify(body) : '' };
+  }
+  return { body: {}, rawBody: '' };
+}
+
+// Log one JSON line for a sandbox rejection. The request payload is never
+// logged (it contains the 8879-EMP PIN); keys matching the redaction pattern
+// are replaced, and the raw body is parsed first so the replacer can redact
+// nested keys inside it too.
+function logTaxBanditsRejection({ action, form, statusCode, detail, rawBody }) {
+  let rawBodyForLog = rawBody ?? null;
+  if (typeof rawBodyForLog === 'string' && rawBodyForLog.length > 0) {
+    try {
+      rawBodyForLog = JSON.parse(rawBodyForLog);
+    } catch {
+      rawBodyForLog = rawBody;
+    }
+  }
+  console.log(JSON.stringify({ event: 'taxbandits_rejection', action, form, statusCode, detail, rawBody: rawBodyForLog }, (key, value) => (/pin|token|secret|password|authorization/i.test(key) ? '[REDACTED]' : value)));
+}
+
+// TaxBandits puts the error in several places (developer.taxbandits.com/blog/
+// error-handling-tbs-api/): top-level Errors, a top-level StatusMessage,
+// FormRecords.Errors / FormRecords.ErrorRecords, and for 941 creates the
+// Form941Records wrapper. Read them in priority order and return the first
+// non-empty message; only the server-provided message is ever returned.
 function extractTaxBanditsErrorDetail(body) {
-  const errors = Array.isArray(body?.Errors) ? body.Errors : [];
-  const firstErrorMessage = errors.find((entry) => typeof entry?.Message === 'string' && entry.Message.trim().length > 0)?.Message;
-  const topLevelMessage = typeof body?.Message === 'string' && body.Message.trim().length > 0 ? body.Message : null;
-  const message = firstErrorMessage ?? topLevelMessage;
-  return (message ? message.trim() : 'taxbandits_rejected').slice(0, 500);
+  const statusMessage = typeof body?.StatusMessage === 'string' ? body.StatusMessage.trim() : '';
+  const candidates = [
+    firstTaxBanditsErrorMessage(body?.Errors),
+    statusMessage.length > 0 && statusMessage.toLowerCase() !== 'success' ? statusMessage : null,
+    firstTaxBanditsErrorMessage(body?.FormRecords?.Errors),
+    firstTaxBanditsRecordErrorMessage(body?.FormRecords?.ErrorRecords),
+    firstTaxBanditsRecordErrorMessage(body?.Form941Records),
+    typeof body?.Message === 'string' && body.Message.trim().length > 0 ? body.Message.trim() : null,
+  ];
+  const message = candidates.find((candidate) => candidate !== null && candidate.length > 0);
+  return (message ?? 'taxbandits_rejected').slice(0, 500);
 }
 
 export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken, baseUrl = TAX_BANDITS_SANDBOX_BASE_URL } = {}) {
@@ -312,8 +383,8 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(payload),
     });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: 'taxbandits_rejected', statusCode: response.status, detail: extractTaxBanditsErrorDetail(body) };
+    const { body, rawBody } = await readTaxBanditsResponseBody(response);
+    if (!response.ok) return { ok: false, error: 'taxbandits_rejected', statusCode: response.status, detail: extractTaxBanditsErrorDetail(body), rawBody: rawBody.slice(0, 2000) };
     const submissionId = typeof body?.SubmissionId === 'string' ? body.SubmissionId : null;
     return { ok: true, submissionId, status: 'submitted', providerStatus: typeof body?.Status === 'string' ? body.Status : null };
   }
@@ -324,8 +395,8 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` },
     });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) return { ok: false, error: 'taxbandits_rejected', statusCode: response.status, detail: extractTaxBanditsErrorDetail(body) };
+    const { body, rawBody } = await readTaxBanditsResponseBody(response);
+    if (!response.ok) return { ok: false, error: 'taxbandits_rejected', statusCode: response.status, detail: extractTaxBanditsErrorDetail(body), rawBody: rawBody.slice(0, 2000) };
     const parsed = parseTaxBanditsStatus(body);
     if (!parsed.ok) return { ok: false, error: 'status' };
     return { ok: true, status: parsed.status, providerStatus: typeof body?.Status === 'string' ? body.Status : null };
@@ -466,7 +537,8 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
                               `UPDATE payrollcheck.tax_filings SET status = 'failed', updated_at = NOW() WHERE filing_id = $1 AND tenant_id = $2`,
                               [filingRow.filing_id, tenantId],
                             );
-                    return { ok: false, status: 503, error: submitted?.detail ?? submitted?.error ?? 'taxbandits_rejected' };
+                    logTaxBanditsRejection({ action: 'submit-filing', form, statusCode: submitted?.statusCode ?? null, detail: submitted?.detail ?? submitted?.error ?? 'taxbandits_rejected', rawBody: submitted?.rawBody ?? null });
+        return { ok: false, status: 503, error: submitted?.detail ?? submitted?.error ?? 'taxbandits_rejected' };
             }
             const updated = await query(
                     `UPDATE payrollcheck.tax_filings SET status = 'submitted', sandbox_submission_id = $1, submitted_at = NOW(), updated_at = NOW() WHERE filing_id = $2 AND tenant_id = $3 RETURNING ${FILING_ROW_COLUMNS}`,
@@ -492,7 +564,8 @@ export function createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken
                     refreshed = { ok: false, error: 'taxbandits_rejected' };
             }
             if (!refreshed || refreshed.ok !== true) {
-                    return { ok: false, status: 503, error: refreshed?.detail ?? refreshed?.error ?? 'taxbandits_rejected' };
+                    logTaxBanditsRejection({ action: 'refresh-status', form: row.form_text, statusCode: refreshed?.statusCode ?? null, detail: refreshed?.detail ?? refreshed?.error ?? 'taxbandits_rejected', rawBody: refreshed?.rawBody ?? null });
+        return { ok: false, status: 503, error: refreshed?.detail ?? refreshed?.error ?? 'taxbandits_rejected' };
             }
             if (refreshed.status !== 'submitted' && refreshed.status !== 'accepted' && refreshed.status !== 'rejected') {
                     return { ok: true, filing: toFilingResponse(row) };
