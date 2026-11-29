@@ -62,7 +62,23 @@
         <option value="semi_monthly">Twice a month</option>
         <option value="monthly">Monthly</option>
       </select>
-      <button type="submit">Save company profile</button>
+        <label for="company-contact-email">Contact email:</label>
+  <input id="company-contact-email" name="contactEmail" type="email" autocomplete="email">
+  <label for="company-contact-phone">Contact phone:</label>
+  <input id="company-contact-phone" name="contactPhone" type="tel" inputmode="tel" autocomplete="tel">
+  <label for="company-business-type">Business type:</label>
+  <select id="company-business-type" name="businessType">
+    <option value="">Select a business type</option>
+    <option value="sole_proprietor">Sole proprietor</option>
+    <option value="partnership">Partnership</option>
+    <option value="llc">LLC</option>
+    <option value="corporation">Corporation</option>
+    <option value="s_corporation">S corporation</option>
+    <option value="nonprofit">Nonprofit</option>
+  </select>
+  <label for="company-signing-authority">Signing authority:</label>
+  <input id="company-signing-authority" name="signingAuthority" type="text" maxlength="120" autocomplete="off">
+  <button type="submit">Save company profile</button>
     </form>
     <p id="company-message" role="status"></p>
   </section>
@@ -137,7 +153,36 @@
   <p>Deposit dates are the pay dates of the finalized pay runs in each period.</p>
   <ul id="tax-center-deposits"></ul>
 </section>
-  <section id="modules-section" hidden>
+  <section class="card" id="filing" hidden>
+  <h2>Filing</h2>
+  <p class="fineprint">TEST system only, nothing reaches the IRS.</p>
+  <p>File Form 941, 940 or W-2 with the TaxBandits sandbox and check the status of the latest filing.</p>
+  <form id="filing-form">
+    <label for="filing-form-type">Form:</label>
+    <select id="filing-form-type" name="form">
+      <option value="941">Form 941</option>
+      <option value="940">Form 940</option>
+      <option value="W-2">Form W-2</option>
+    </select>
+    <label for="filing-tax-year">Tax year:</label>
+    <input id="filing-tax-year" name="taxYear" type="number" min="2000" max="2100" required>
+    <label for="filing-quarter">Quarter:</label>
+    <select id="filing-quarter" name="quarter">
+      <option value="1">Q1</option>
+      <option value="2">Q2</option>
+      <option value="3">Q3</option>
+      <option value="4">Q4</option>
+    </select>
+    <p class="fineprint">Quarter applies to Form 941 only.</p>
+    <label for="filing-pin">Signing PIN (5 digits):</label>
+    <input id="filing-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" required>
+    <button type="submit">Submit filing</button>
+  </form>
+  <p id="filing-message" role="status"></p>
+  <p id="filing-result" role="status"></p>
+  <button type="button" id="filing-refresh-status">Refresh status</button>
+</section>
+<section id="modules-section" hidden>
     <h2>Modules</h2>
     <div class="modules" id="modules-list"></div>
   </section>
@@ -229,6 +274,9 @@
     } else if (m.id === 'tax-center') {
       a.href = '#tax-center';
       a.textContent = 'Open the tax center';
+    } else if (m.id === 'filing') {
+      a.href = '#filing';
+      a.textContent = 'Open filing';
           } else {
             a.href = '/payrollcheck/login.html';
             a.textContent = 'Open the compliance check (report reader)';
@@ -242,6 +290,7 @@
   renderEmployees(dashboard);
   renderPayRuns(dashboard);
   renderTaxCenter(dashboard);
+    renderFiling(dashboard);
     statusEl.textContent = 'Signed in. Your business data below is yours only.';
   }
   // Company profile (Slice 2): the dashboard summary says whether the
@@ -277,6 +326,14 @@
         document.getElementById('company-state').value = c.address.state || '';
         document.getElementById('company-postal-code').value = c.address.postalCode || '';
         document.getElementById('company-pay-schedule').value = c.paySchedule || 'weekly';
+      var contactEmailEl = document.getElementById('company-contact-email');
+      if (contactEmailEl) contactEmailEl.value = c.contactEmail || '';
+      var contactPhoneEl = document.getElementById('company-contact-phone');
+      if (contactPhoneEl) contactPhoneEl.value = c.contactPhone || '';
+      var businessTypeEl = document.getElementById('company-business-type');
+      if (businessTypeEl) businessTypeEl.value = c.businessType || '';
+      var signingAuthorityEl = document.getElementById('company-signing-authority');
+      if (signingAuthorityEl) signingAuthorityEl.value = c.signingAuthority || '';;
       })
       .catch(function () {});
   }
@@ -662,7 +719,17 @@ document.getElementById('company-form').addEventListener('submit', function (eve
     var message = document.getElementById('company-message');
     message.textContent = 'Saving\u2026';
     var tenantId = document.getElementById('tenant-select').value;
-    post('/payrollcheck/api/company', {
+      var contactEmail = document.getElementById('company-contact-email').value;
+  var contactPhone = document.getElementById('company-contact-phone').value;
+  var businessType = document.getElementById('company-business-type').value;
+  var signingAuthority = document.getElementById('company-signing-authority').value;
+  if (contactEmail && (contactEmail.length > 254 || contactEmail.indexOf('@') < 1 || contactEmail.indexOf('.', contactEmail.indexOf('@') + 1) === -1 || contactEmail.indexOf(' ') !== -1)) { message.textContent = 'Enter a valid contact email.'; return; }
+  var contactPhoneDigits = 0;
+  for (var i = 0; i < contactPhone.length; i++) { if (contactPhone.charAt(i) >= '0' && contactPhone.charAt(i) <= '9') contactPhoneDigits += 1; }
+  if (contactPhone && (contactPhoneDigits < 7 || contactPhoneDigits > 15)) { message.textContent = 'Contact phone must have 7-15 digits.'; return; }
+  if (businessType && ['sole_proprietor', 'partnership', 'llc', 'corporation', 's_corporation', 'nonprofit'].indexOf(businessType) === -1) { message.textContent = 'Choose a valid business type.'; return; }
+  if (signingAuthority.length > 120) { message.textContent = 'Signing authority must be 120 characters or fewer.'; return; }
+  post('/payrollcheck/api/company', {
       action: 'write',
       tenantId: tenantId,
       company: {
@@ -674,6 +741,10 @@ document.getElementById('company-form').addEventListener('submit', function (eve
         state: document.getElementById('company-state').value,
         postalCode: document.getElementById('company-postal-code').value,
         paySchedule: document.getElementById('company-pay-schedule').value,
+      contactEmail: contactEmail,
+      contactPhone: contactPhone,
+      businessType: businessType,
+      signingAuthority: signingAuthority,
       },
     })
       .then(function (res) {
@@ -708,7 +779,107 @@ document.getElementById('company-form').addEventListener('submit', function (eve
   document.getElementById('logout-button').addEventListener('click', function () {
     post('/payrollcheck/api/logout', {}).finally(goLogin);
   });
-  loadDashboard(null);
+  // Filing (Slice 6 follow-up): submit Form 941, 940 or W-2 to the TaxBandits
+// sandbox and refresh the status of the latest filing. The sandbox is a
+// TEST system only - nothing reaches the IRS.
+var latestFilingId = null;
+function filingSummary(filing) {
+  var summary = 'Form ' + filing.form + ' ' + filing.taxYear;
+  if (filing.quarter) summary += ' Q' + filing.quarter;
+  summary += ' - status ' + filing.status;
+  if (filing.sandboxSubmissionId) summary += ' - submission ' + filing.sandboxSubmissionId;
+  return summary + '.';
+}
+function showFiling(filing) {
+  var result = document.getElementById('filing-result');
+  if (!result) return;
+  if (!filing) {
+    result.textContent = 'No filings yet.';
+    return;
+  }
+  latestFilingId = filing.filingId || null;
+  result.textContent = filingSummary(filing);
+}
+function loadFilings(tenantId) {
+  post('/payrollcheck/api/filing', { action: 'queue', tenantId: tenantId })
+    .then(function (res) {
+      if (res.status === 401 || res.status === 403) { goLogin(); return null; }
+      return res.json();
+    })
+    .then(function (data) {
+      if (!data) return;
+      if (data.csrfToken) setCsrfToken(data.csrfToken);
+      if (!data.ok || !Array.isArray(data.filings) || !data.filings.length) { showFiling(null); return; }
+      var latest = data.filings.reduce(function (current, filing) {
+        if (!current) return filing;
+        return (filing.createdAt || '') > (current.createdAt || '') ? filing : current;
+      }, null);
+      showFiling(latest);
+    })
+    .catch(function () {});
+}
+function renderFiling(dashboard) {
+  var section = document.getElementById('filing');
+  if (section) section.hidden = false;
+  if (dashboard.selectedTenant) loadFilings(dashboard.selectedTenant.tenantId);
+}
+var filingForm = document.getElementById('filing-form');
+if (filingForm) filingForm.addEventListener('submit', function (event) {
+  event.preventDefault();
+  var message = document.getElementById('filing-message');
+  var tenantId = document.getElementById('tenant-select').value;
+  var form = document.getElementById('filing-form-type').value;
+  var taxYear = Number(document.getElementById('filing-tax-year').value);
+  var quarter = null;
+  var pin = document.getElementById('filing-pin').value;
+  if (form !== '941' && form !== '940' && form !== 'W-2') { message.textContent = 'Choose a form: 941, 940 or W-2.'; return; }
+  if (!taxYear || taxYear % 1 !== 0 || taxYear < 2000 || taxYear > 2100) { message.textContent = 'Tax year must be between 2000 and 2100.'; return; }
+  if (form === '941') {
+    quarter = Number(document.getElementById('filing-quarter').value);
+    if (quarter !== 1 && quarter !== 2 && quarter !== 3 && quarter !== 4) { message.textContent = 'Choose a quarter: Q1, Q2, Q3 or Q4.'; return; }
+  }
+  var pinDigits = 0;
+  for (var i = 0; i < pin.length; i++) { if (pin.charAt(i) >= '0' && pin.charAt(i) <= '9') pinDigits += 1; }
+  if (pin.length !== 5 || pinDigits !== 5) { message.textContent = 'Signing PIN must be 5 digits.'; return; }
+  message.textContent = 'Submitting filing to the TaxBandits sandbox...';
+  var body = { action: 'submit-filing', tenantId: tenantId, form: form, taxYear: taxYear, pin: pin };
+  if (form === '941') body.quarter = quarter;
+  post('/payrollcheck/api/filing', body)
+    .then(function (res) {
+      if (res.status === 401 || res.status === 403) { goLogin(); return null; }
+      return res.json();
+    })
+    .then(function (data) {
+      if (!data) return;
+      if (data.csrfToken) setCsrfToken(data.csrfToken);
+      if (!data.ok) { message.textContent = 'Could not submit this filing: ' + (data.error || 'unknown error'); return; }
+      message.textContent = 'Filing submitted to the TaxBandits sandbox.';
+      if (data.filing) showFiling(data.filing);
+      document.getElementById('filing-pin').value = '';
+    })
+    .catch(function () { message.textContent = 'Could not submit this filing. Try again.'; });
+});
+var filingRefresh = document.getElementById('filing-refresh-status');
+if (filingRefresh) filingRefresh.addEventListener('click', function () {
+  var message = document.getElementById('filing-message');
+  var tenantId = document.getElementById('tenant-select').value;
+  if (!latestFilingId) { message.textContent = 'No filing to refresh yet - submit a filing first.'; return; }
+  message.textContent = 'Refreshing filing status...';
+  post('/payrollcheck/api/filing', { action: 'refresh-status', tenantId: tenantId, filingId: latestFilingId })
+    .then(function (res) {
+      if (res.status === 401 || res.status === 403) { goLogin(); return null; }
+      return res.json();
+    })
+    .then(function (data) {
+      if (!data) return;
+      if (data.csrfToken) setCsrfToken(data.csrfToken);
+      if (!data.ok) { message.textContent = 'Could not refresh this filing: ' + (data.error || 'unknown error'); return; }
+      message.textContent = 'Filing status refreshed.';
+      if (data.filing) showFiling(data.filing);
+    })
+    .catch(function () { message.textContent = 'Could not refresh this filing. Try again.'; });
+});
+loadDashboard(null);
 </script>
 </body>
 </html>
