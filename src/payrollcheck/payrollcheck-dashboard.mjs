@@ -65,9 +65,9 @@ export const PAYROLLCHECK_APP_MODULES = Object.freeze([
     id: 'filing',
     label: 'Filing',
     href: '#filing',
-    status: 'coming_soon',
+    status: 'available',
     slice: 6,
-    note: 'Filing arrives in Slice 6 (TaxBandits sandbox first).',
+    note: 'File Forms 941, 940 and W-2 via the TaxBandits sandbox (TEST system only, nothing reaches the IRS).',
   }),
   Object.freeze({
     id: 'compliance-check',
