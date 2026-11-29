@@ -268,6 +268,46 @@ test('sandbox client submits only to the sandbox host', async () => {
   assert.ok(calls[0].options.body.includes('462.15'));
 });
 
+test('sandbox client surfaces the TaxBandits error detail from an Errors array', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 400, json: async () => ({ Errors: [{ Message: 'Given quarter is invalid' }] }) });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'Given quarter is invalid');
+});
+
+test('sandbox client surfaces a top-level TaxBandits error message', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 400, json: async () => ({ Message: 'Submission failed validation' }) });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'Submission failed validation');
+});
+
+test('sandbox client falls back to the generic reason when a rejection carries no usable detail', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 400, json: async () => ({ Errors: [{ Code: 'ERR' }] }) });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.submitFiling({ form: '941', payload: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'taxbandits_rejected');
+});
+
+test('sandbox client surfaces the TaxBandits error detail when a refresh is rejected', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 400, json: async () => ({ Errors: [{ Message: 'Given quarter is invalid' }] }) });
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const result = await client.refreshFilingStatus({ form: '941', submissionId: 'sub-1' });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'taxbandits_rejected');
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.detail, 'Given quarter is invalid');
+});
+
 test('sandbox client refreshes status from the sandbox only', async () => {
   const calls = [];
   const fetchImpl = async (url) => {
@@ -573,6 +613,15 @@ test('filing loader marks a rejected submit as failed', async () => {
     const result = await loader.loadFiling(SUBMIT_ARGS);
     assertFilingError(result, 503, 'taxbandits_rejected');
     assert.equal(calls.some((call) => call.sql.includes("SET status = 'failed'")), true);
+});
+
+test('filing loader surfaces the sandbox rejection detail when a submit is rejected', async () => {
+  const { query, calls } = makeFilingQuery();
+  const fake = makeTaxBanditsClient({ submitResult: { ok: false, error: 'taxbandits_rejected', statusCode: 400, detail: 'Given quarter is invalid' } });
+  const loader = createFilingLoader({ query, createTaxBanditsClient: () => fake.client, loadTaxCenter });
+  const result = await loader.loadFiling(SUBMIT_ARGS);
+  assertFilingError(result, 503, 'Given quarter is invalid');
+  assert.equal(calls.some((call) => call.sql.includes("SET status = 'failed'")), true);
 });
 
 test('filing loader rejects an unknown action', async () => {
