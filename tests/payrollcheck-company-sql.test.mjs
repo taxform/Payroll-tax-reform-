@@ -4,9 +4,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { COMPANY_COLUMNS } from '../src/payrollcheck/payrollcheck-company.mjs';
 
 const migration = readFileSync(new URL('../docs/sql/payrollcheck-companies-schema.sql', import.meta.url), 'utf8');
 const policies = readFileSync(new URL('../docs/sql/payrollcheck-rls-policies.sql', import.meta.url), 'utf8');
+const businessIdMigration = readFileSync(new URL('../docs/sql/payrollcheck-companies-taxbandits-business-id.sql', import.meta.url), 'utf8');
 
 test('companies migration: one row per tenant, RLS deny-by-default, EIN and pay schedule constrained', () => {
   assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS payrollcheck.payroll_companies'));
@@ -57,4 +59,20 @@ test('companies reconciliation migration: backfills tenant_id from id, then adds
   assert.ok(!reconciliation.includes('CREATE TABLE payrollcheck.payroll_companies'));
   assert.ok(!reconciliation.includes('CREATE POLICY'));
   assert.ok(!/IRS verif|verified by the IRS/i.test(reconciliation));
+});
+
+
+test('companies TaxBandits migration: adds a nullable taxbandits_business_id column the loader selects', () => {
+  // Slice 6: the BusinessId returned by TaxBandits Business/Create is stored on
+     // the company row so a second filing for the same tenant reuses it instead of
+     // creating a duplicate business. The migration only adds the column; the
+     // the SELECT list in COMPANY_COLUMNS must name it, or the stored id is
+     // never read back.
+     assert.ok(businessIdMigration.includes('ALTER TABLE payrollcheck.payroll_companies'));
+  assert.ok(businessIdMigration.includes('ADD COLUMN IF NOT EXISTS taxbandits_business_id text'));
+  assert.ok(businessIdMigration.includes("column_name = 'taxbandits_business_id'"));
+  assert.ok(businessIdMigration.includes('BEGIN;'));
+  assert.ok(businessIdMigration.includes('COMMIT;'));
+  assert.ok(!businessIdMigration.includes('CREATE TABLE'));
+  assert.ok(COMPANY_COLUMNS.includes('taxbandits_business_id'));
 });

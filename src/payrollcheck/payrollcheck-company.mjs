@@ -31,9 +31,8 @@ const EIN_PATTERN = /^[0-9]{9}$/;
 const STATE_PATTERN = /^[A-Z]{2}$/;
 const POSTAL_CODE_PATTERN = /^[0-9]{5}(-[0-9]{4})?$/;
 const CONTACT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const COMPANY_COLUMNS =
-  'company_id, tenant_id, legal_name, ein, address_line1, address_line2, city, state, postal_code, pay_schedule, contact_email, contact_phone, business_type, signing_authority, created_at, updated_at';
+export const COMPANY_COLUMNS =
+  'company_id, tenant_id, legal_name, ein, address_line1, address_line2, city, state, postal_code, pay_schedule, contact_email, contact_phone, business_type, signing_authority, taxbandits_business_id, created_at, updated_at';
 
 export function normalizeEin(value) {
   return String(value ?? '').replace(/\D/g, '');

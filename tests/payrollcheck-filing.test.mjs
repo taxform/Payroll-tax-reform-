@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   TAX_BANDITS_SANDBOX_BASE_URL,
   TAX_BANDITS_SANDBOX_API_BASE_URL,
+  TAX_BANDITS_BUSINESS_TYPES,
   FILING_ENVIRONMENT,
   FILING_SANDBOX_NOTICE,
   FILING_FEE_NOTE,
@@ -15,8 +16,11 @@ import {
   validateFilingCompany,
   computeSandbox941Totals,
   buildTaxBandits941Payload,
+  buildTaxBanditsBusinessCreatePayload,
   buildFilingQueueItem,
   filingCreatePath,
+  businessCreatePath,
+  isTaxBanditsDuplicateBusiness,
   filingStatusPath,
   parseTaxBanditsStatus,
     createFilingLoader,
@@ -172,45 +176,6 @@ test('validateFilingCompany rejects the blocked fake EIN and a bad email', () =>
   assert.ok(validateFilingCompany({ ...TEST_COMPANY, businessType: 'mystery' }).errors.includes('businessType'));
 });
 
-test('941 payload carries the business fields and the 462.15 total', () => {
-  const built = buildTaxBandits941Payload({
-    company: TEST_COMPANY,
-    totals: KNOWN_GOOD_TOTALS,
-    taxYear: 2026,
-    quarter: 4,
-    pin: '12345',
-  });
-  assert.equal(built.ok, true);
-  assert.equal(built.payload.environment, 'sandbox');
-  assert.equal(built.payload.form, '941');
-  assert.equal(built.payload.taxYear, 2026);
-  assert.equal(built.payload.quarter, 4);
-  assert.equal(built.payload.business.legalName, 'TEST ONLY - Verification Company');
-  assert.equal(built.payload.business.ein, '26-4839175');
-  assert.equal(built.payload.business.addressLine1, '1 Test Way');
-  assert.equal(built.payload.business.city, 'Albany');
-  assert.equal(built.payload.business.postalCode, '12201');
-  assert.equal(built.payload.business.contactEmail, 'test@example.com');
-  assert.equal(built.payload.business.contactPhone, '5185550100');
-  assert.equal(built.payload.business.businessType, 'llc');
-  assert.equal(built.payload.business.signingAuthority, 'Test Signer, President');
-  assert.equal(built.payload.totals.totalTax, 462.15);
-  assert.equal(built.payload.signature.method, '8879-EMP');
-  assert.equal(built.payload.signature.pin, '12345');
-});
-
-test('941 payload is refused when a business field is missing', () => {
-  const built = buildTaxBandits941Payload({
-    company: { ...TEST_COMPANY, contactEmail: '' },
-    totals: KNOWN_GOOD_TOTALS,
-    taxYear: 2026,
-    quarter: 4,
-    pin: '12345',
-  });
-  assert.equal(built.ok, false);
-  assert.ok(built.errors.includes('contactEmail'));
-});
-
 test('filing queue item never stores the signing PIN', () => {
   const built = buildFilingQueueItem({
     tenantId: 'tenant-1',
@@ -255,11 +220,13 @@ test('sandbox client submits only to the sandbox host', async () => {
   const result = await client.submitFiling({
     form: '941',
     payload: buildTaxBandits941Payload({
-      company: TEST_COMPANY,
+            businessId: 'business-1',
       totals: KNOWN_GOOD_TOTALS,
+      employeeCnt: 1,
       taxYear: 2026,
       quarter: 4,
       pin: '12345',
+      tenantId: FILING_TENANT,
     }).payload,
   });
   assert.equal(result.ok, true);
@@ -491,7 +458,7 @@ function assertFilingError(result, status, error) {
     assert.equal(result.error, error);
 }
 
-function makeFilingQuery({ companyRow = COMPANY_ROW, filings = [SUBMITTED_ROW] } = {}) {
+function makeFilingQuery({ companyRow = COMPANY_ROW, filings = [SUBMITTED_ROW], employeeCount = 1 } = {}) {
     const calls = [];
     let inserted = null;
     const query = async (sql, params = []) => {
@@ -499,6 +466,9 @@ function makeFilingQuery({ companyRow = COMPANY_ROW, filings = [SUBMITTED_ROW] }
           if (sql.includes('payroll_companies')) {
                   return { rows: companyRow ? [companyRow] : [] };
           }
+      if (sql.includes('COUNT(DISTINCT employee_id)')) {
+        return { rows: [{ employee_cnt: employeeCount } ] };
+      }
           if (sql.includes('INSERT INTO payrollcheck.tax_filings')) {
                   inserted = {
                             filing_id: 'filing-1',
@@ -538,13 +508,17 @@ function makeFilingQuery({ companyRow = COMPANY_ROW, filings = [SUBMITTED_ROW] }
     return { query, calls };
 }
 
-function makeTaxBanditsClient({ submitResult = null, refreshResult = null } = {}) {
-    const calls = { submit: [], refresh: [] };
+function makeTaxBanditsClient({ submitResult = null, refreshResult = null, createResult = null } = {}) {
+    const calls = { submit: [], refresh: [], create: [] };
     const client = {
           submitFiling: async (args) => {
                   calls.submit.push(args);
                   return submitResult ?? { ok: true, submissionId: 'sub-1', status: 'submitted', providerStatus: 'Transmitted' };
           },
+      createBusiness: async (payload) => {
+        calls.create.push(payload);
+        return createResult ?? { ok: true, businessId: 'business-1' };
+      },
           refreshFilingStatus: async (args) => {
                   calls.refresh.push(args);
                   return refreshResult ?? { ok: true, status: 'accepted', providerStatus: 'Accepted' };
@@ -582,7 +556,14 @@ test('filing loader submits the Q4 941 to the sandbox at 462.15', async () => {
     assert.equal(insert.params.includes('12345'), false);
     assert.equal(fake.calls.submit.length, 1);
     assert.equal(fake.calls.submit[0].form, '941');
-    assert.equal(fake.calls.submit[0].payload.totals.totalTax, 462.15);
+        const record = fake.calls.submit[0].payload.Form941Records[0];
+  assert.equal(record.ReturnHeader.Business.BusinessId, 'business-1');
+  assert.equal(record.ReturnHeader.Business.PayerRef, FILING_TENANT);
+  assert.equal(record.ReturnData.Form941.TotalTaxBeforeAdjustmentAmt, 462.15);
+  assert.equal(record.ReturnData.Form941.EmployeeCnt, 1);
+  assert.equal(fake.calls.create.length, 1);
+  assert.equal(fake.calls.create[0].BusinessNm, 'TEST ONLY - Verification Company');
+  assert.ok(calls.some((call) => call.sql.includes('SET taxbandits_business_id') && call.params[0] === 'business-1'));
 });
 
 test('filing loader queues without a sandbox client', async () => {
