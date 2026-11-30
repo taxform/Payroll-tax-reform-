@@ -466,7 +466,7 @@ function makeFilingQuery({ companyRow = COMPANY_ROW, filings = [SUBMITTED_ROW], 
           if (sql.includes('payroll_companies')) {
                   return { rows: companyRow ? [companyRow] : [] };
           }
-      if (sql.includes('COUNT(DISTINCT employee_id)') {
+      if (sql.includes('COUNT(DISTINCT employee_id)')) {
         return { rows: [{ employee_cnt: employeeCount } ] };
       }
           if (sql.includes('INSERT INTO payrollcheck.tax_filings')) {

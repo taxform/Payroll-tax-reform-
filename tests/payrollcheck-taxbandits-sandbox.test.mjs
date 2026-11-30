@@ -23,6 +23,7 @@ const SANDBOX_ENV = Object.freeze({
   TAXBANDITS_SANDBOX_USER_TOKEN: USER_TOKEN,
 });
 const SANDBOX_FORM_941_URL = 'https://testapi.taxbandits.com/v1.7.3/Form941/Create';
+const SANDBOX_BUSINESS_CREATE_URL = 'https://testapi.taxbandits.com/v1.7.3/Business/Create';
 const SANDBOX_FORM_941_STATUS_URL =
   'https://testapi.taxbandits.com/v1.7.3/Form941/Status?SubmissionId=sub-1';
 
@@ -198,6 +199,21 @@ function makeSandboxFetch() {
         }),
       };
     }
+    if (url === SANDBOX_BUSINESS_CREATE_URL) {
+      const body = {
+        StatusCode: 200,
+        StatusName: 'Ok',
+        StatusMessage: 'Successful API call',
+        BusinessId: 'business-1',
+        PayerRef: FILING_TENANT,
+      };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => body,
+        text: async () => JSON.stringify(body),
+      };
+    }
     if (url === SANDBOX_FORM_941_URL) {
       return {
         ok: true,
@@ -309,6 +325,11 @@ function makeSandboxFilingQuery({ filings = [SUBMITTED_ROW] } = {}) {
     if (sql.includes('payroll_companies')) {
       return { rows: [COMPANY_ROW] };
     }
+    if (sql.includes('COUNT(DISTINCT employee_id)')) {
+      // Slice 6: the loader counts the quarter's employees over the
+      // pay-run lines; this fixture is a single $2,000 run for one employee.
+      return { rows: [{ employee_cnt: 1 }] };
+    }
     if (sql.includes('INSERT INTO payrollcheck.tax_filings')) {
       inserted = {
         filing_id: 'filing-1',
@@ -376,7 +397,9 @@ test('factory wired through the filing loader submits the Q4 941 at $462.15 inst
   assert.equal(calls[0].url, TAXBANDITS_SANDBOX_TOKEN_URL);
   const createCall = calls.find((call) => call.url === SANDBOX_FORM_941_URL);
   assert.equal(createCall.options.headers.Authorization, 'Bearer sandbox-access-token');
-  assert.equal(JSON.parse(createCall.options.body).totals.totalTax, 462.15);
+  const submittedBody = JSON.parse(createCall.options.body);
+  assert.equal(submittedBody.Form941Records[0].ReturnData.Form941.TotalTaxBeforeAdjustmentAmt, 462.15);
+  assert.equal(submittedBody.Form941Records[0].ReturnData.Form941.EmployeeCnt, 1);
 });
 
 test('factory wired through the filing loader refreshes a submitted filing to accepted', async () => {

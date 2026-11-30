@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COMPANY_COLUMNS } from '../src/payrollcheck-company.mjs';
+import { COMPANY_COLUMNS } from '../src/payrollcheck/payrollcheck-company.mjs';
 
 const migration = readFileSync(new URL('../docs/sql/payrollcheck-companies-schema.sql', import.meta.url), 'utf8');
 const policies = readFileSync(new URL('../docs/sql/payrollcheck-rls-policies.sql', import.meta.url), 'utf8');
