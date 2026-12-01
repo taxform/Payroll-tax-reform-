@@ -1609,7 +1609,7 @@ test('handleFiling: owner submits a filing - 200, request passed to the loader',
           form: '941',
           taxYear: 2026,
           quarter: 4,
-          pin: '12345',
+          pin: '1234567890',
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
@@ -1619,11 +1619,11 @@ test('handleFiling: owner submits a filing - 200, request passed to the loader',
     assert.equal(decisionArgs.form, '941');
     assert.equal(decisionArgs.taxYear, 2026);
     assert.equal(decisionArgs.quarter, 4);
-    assert.equal(decisionArgs.pin, '12345');
+    assert.equal(decisionArgs.pin, '1234567890');
     assert.equal(fakes.filingLoaderArgs.length, 1);
     assert.equal(fakes.filingLoaderArgs[0].action, 'submit-filing');
     assert.equal(fakes.filingLoaderArgs[0].form, '941');
     assert.equal(fakes.filingLoaderArgs[0].taxYear, 2026);
     assert.equal(fakes.filingLoaderArgs[0].quarter, 4);
-    assert.equal(fakes.filingLoaderArgs[0].pin, '12345');
+    assert.equal(fakes.filingLoaderArgs[0].pin, '1234567890');
 });
