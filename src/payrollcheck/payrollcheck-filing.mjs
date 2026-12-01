@@ -194,8 +194,7 @@ export function buildDepositScheduleType({ totals, quarter} = {}) {
       const computed = computeSandbox941Totals(totals);
   if (!computed.ok) return { ok: false, errors: computed.errors};
   if (!Number.isInteger(quarter) || quarter < 1 || quarter > 4) return { ok: false, errors: ['quarter']};
-  
-  const totalTax = computed.taxCenterTotalTax;
+    const totalTax = computed.taxCenterTotalTax;
   if (totalTax <= 1000) return { ok: true, depositSchedule: { DepositorType: 'MINTAXLIABILITY'}};
   const monthly = [0, 0, 0];
   const firstMonth = (quarter - 1) * 3 + 1;
