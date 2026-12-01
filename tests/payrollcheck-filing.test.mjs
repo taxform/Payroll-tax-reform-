@@ -743,11 +743,61 @@ test('buildTaxBandits941Payload sends the monthly deposit schedule and EFTPS abo
     tenantId: FILING_TENANT,
   });
   assert.equal(built.ok, true);
-  const form941 = built.payload.Form941Records[0].ReturnData.Form941;
-  assert.equal(form941.IRSPaymentType, 'EFTPS');
-  assert.deepEqual(form941.DepositScheduleType, {
+  const returnData = built.payload.Form941Records[0].ReturnData;
+  assert.equal(returnData.IRSPaymentType, 'EFTPS');
+  assert.deepEqual(returnData.DepositScheduleType, {
     DepositorType: 'MONTHLY',
     MonthlyDepositor: { TaxLiabilityMonth1: 500, TaxLiabilityMonth2: 600, TaxLiabilityMonth3: 465 },
     TotalQuarterTaxLiabilityAmt: 1565,
+  assert.equal('IRSPaymentType' in returnData.Form941, false);
+  assert.equal('DepositScheduleType' in returnData.Form941, false);
   });
+});
+// Placement proven by the standalone payroll-tax-software app's Nov 25 live
+// sandbox test (ReturnData-level); the Form941-level placement was rejected
+// with F14-100079 + F14-100111 on Dec 1.
+test('buildTaxBandits941Payload sends MINTAXLIABILITY and EFTPS at ReturnData level at or below $1,000', () => {
+  const built = buildTaxBandits941Payload({
+    businessId: 'business-1',
+    totals: KNOWN_GOOD_TOTALS,
+    employeeCnt: 1,
+    taxYear: 2026,
+    quarter: 3,
+    pin: '1234567890',
+    tenantId: FILING_TENANT,
+  });
+  assert.equal(built.ok, true);
+  const returnData = built.payload.Form941Records[0].ReturnData;
+  assert.equal(returnData.IRSPaymentType, 'EFTPS');
+  assert.deepEqual(returnData.DepositScheduleType, { DepositorType: 'MINTAXLIABILITY' });
+  assert.equal('IRSPaymentType' in returnData.Form941, false);
+  assert.equal('DepositScheduleType' in returnData.Form941, false);
+});
+
+test('sandbox client sends IRSPaymentType and DepositScheduleType at ReturnData level on the wire', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, status: 200, json: async () => ({ SubmissionId: 'sub-1', Status: 'Transmitted' }) };
+  };
+  const client = createTaxBanditsSandboxClient({ fetch: fetchImpl, getAccessToken: async () => 'sandbox-token' });
+  const built = buildTaxBandits941Payload({
+    businessId: 'business-1',
+    totals: KNOWN_GOOD_TOTALS,
+    employeeCnt: 1,
+    taxYear: 2026,
+    quarter: 3,
+    pin: '1234567890',
+    tenantId: FILING_TENANT,
+  });
+  assert.equal(built.ok, true);
+  const result = await client.submitFiling({ form: '941', payload: built.payload });
+  assert.equal(result.ok, true);
+  assert.equal(calls.length, 1);
+  const sent = JSON.parse(calls[0].options.body);
+  const returnData = sent.Form941Records[0].ReturnData;
+  assert.equal(returnData.IRSPaymentType, 'EFTPS');
+  assert.deepEqual(returnData.DepositScheduleType, { DepositorType: 'MINTAXLIABILITY' });
+  assert.equal('IRSPaymentType' in returnData.Form941, false);
+  assert.equal('DepositScheduleType' in returnData.Form941, false);
 });
