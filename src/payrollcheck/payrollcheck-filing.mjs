@@ -180,7 +180,7 @@ export function computeSandbox941Totals(totals = {}) {
   };
 }
 
-// Deposit schedule for Form 941 line 16 (TaxBandits ReturnData.Form941.DepositScheduleType).
+// Deposit schedule for Form 941 line 16 (TaxBandits ReturnData.DepositScheduleType).
 // The Nov 30 smoke test got F14-100079 because the schedule was omitted. The 360 stores
 // no deposit schedule: it is derived here from data the app already has — the tax-center
 // period's deposits, one per finalized pay run, each with its pay date and its tax liability
@@ -326,9 +326,9 @@ export function buildTaxBanditsBusinessCreatePayload(company, tenantId) {
 // (see buildFilingQueueItem).
 // Deposits: the 360 tracks no deposit amounts, so TotTaxDepositAmt is 0,
 // BalanceDueAmt is the whole tax and OverpaidAmt is 0. The balance due is
-// paid by the customer via EFTPS, so IRSPaymentType is "EFTPS" and no
+// paid by the customer via EFTPS, so ReturnData.IRSPaymentType is "EFTPS" and no
 // IRSPayment object is sent (EFW would need the customer's bank account).
-// DepositScheduleType is derived by buildDepositScheduleType (see there):
+// ReturnData.DepositScheduleType is derived by buildDepositScheduleType (see there):
 // $1,000 or less sends MINTAXLIABILITY alone; above that, a monthly
 // schedule with the monthly liabilities and TotalQuarterTaxLiabilityAmt. Form8974 is omitted: there is no payroll tax credit.
 // Columns: Social Security wages are the quarter's wages capped at the
@@ -407,11 +407,11 @@ export function buildTaxBandits941Payload({ businessId, totals, employeeCnt, tax
               IsPayrollTaxCredit: false,
               TotTaxAfterAdjustmentAndNonRfdCr: totalTaxBeforeAdjustment,
               TotTaxDepositAmt: 0,
-              IRSPaymentType: 'EFTPS',
-              DepositScheduleType: depositSchedule.depositSchedule,
               BalanceDueAmt: totalTaxBeforeAdjustment,
               OverpaidAmt: 0,
             },
+            IRSPaymentType: 'EFTPS',
+            DepositScheduleType: depositSchedule.depositSchedule,
           },
         },
       ],
