@@ -749,9 +749,9 @@ test('buildTaxBandits941Payload sends the monthly deposit schedule and EFTPS abo
     DepositorType: 'MONTHLY',
     MonthlyDepositor: { TaxLiabilityMonth1: 500, TaxLiabilityMonth2: 600, TaxLiabilityMonth3: 465 },
     TotalQuarterTaxLiabilityAmt: 1565,
+  );
   assert.equal('IRSPaymentType' in returnData.Form941, false);
   assert.equal('DepositScheduleType' in returnData.Form941, false);
-  });
 });
 // Placement proven by the standalone payroll-tax-software app's Nov 25 live
 // sandbox test (ReturnData-level); the Form941-level placement was rejected
