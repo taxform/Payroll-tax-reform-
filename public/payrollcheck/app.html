@@ -174,8 +174,9 @@
       <option value="4">Q4</option>
     </select>
     <p class="fineprint">Quarter applies to Form 941 only.</p>
-    <label for="filing-pin">Signing PIN (5 digits):</label>
-    <input id="filing-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" required>
+    <label for="filing-pin">IRS online signature PIN (10 digits):</label>
+    <input id="filing-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="off" required>
+    <p class="fineprint">Sign with your IRS online signature PIN (10 digits). You get this PIN from your IRS online account.</p>p>
     <button type="submit">Submit filing</button>
   </form>
   <p id="filing-message" role="status"></p>
@@ -840,7 +841,7 @@ if (filingForm) filingForm.addEventListener('submit', function (event) {
   }
   var pinDigits = 0;
   for (var i = 0; i < pin.length; i++) { if (pin.charAt(i) >= '0' && pin.charAt(i) <= '9') pinDigits += 1; }
-  if (pin.length !== 5 || pinDigits !== 5) { message.textContent = 'Signing PIN must be 5 digits.'; return; }
+  if (pin.length !== 10 || pinDigits !== 10) { message.textContent = 'IRS online signature PIN must be 10 digits.'; return; }
   message.textContent = 'Submitting filing to the test system...';
   var body = { action: 'submit-filing', tenantId: tenantId, form: form, taxYear: taxYear, pin: pin };
   if (form === '941') body.quarter = quarter;
