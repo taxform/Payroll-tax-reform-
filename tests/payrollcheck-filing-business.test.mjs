@@ -303,9 +303,9 @@ test('941 payload is the Form941Records shape with the known-good 462.15 total',
   assert.equal(form941.TotTaxDepositAmt, 0);
   assert.equal(form941.BalanceDueAmt, 462.15);
   assert.equal(form941.OverpaidAmt, 0);
-  assert.equal(form941.IRSPaymentType, 'EFTPS');
+  assert.equal(record.ReturnData.IRSPaymentType, 'EFTPS');
   assert.ok(!('IRSPayment' in form941));
-  assert.deepEqual(form941.DepositScheduleType, { DepositorType: 'MINTAXLIABILITY' });
+  assert.deepEqual(record.ReturnData.DepositScheduleType, { DepositorType: 'MINTAXLIABILITY' });
 });
 
 test('941 payload caps Social Security wages at the 184,500 wage base', () => {
@@ -462,8 +462,8 @@ test('filing loader reuses a stored BusinessId and never calls createBusiness', 
   assert.equal(fake.calls.submit.length, 1);
   assert.equal(fake.calls.submit[0].payload.Form941Records[0].ReturnHeader.Business.BusinessId, 'business-stored');
   const form941 = fake.calls.submit[0].payload.Form941Records[0].ReturnData.Form941;
-  assert.equal(form941.IRSPaymentType, 'EFTPS');
-  assert.deepEqual(form941.DepositScheduleType, { DepositorType: 'MINTAXLIABILITY' });
+  assert.equal(fake.calls.submit[0].payload.Form941Records[0].ReturnData.IRSPaymentType, 'EFTPS');
+  assert.deepEqual(fake.calls.submit[0].payload.Form941Records[0].ReturnData.DepositScheduleType, { DepositorType: 'MINTAXLIABILITY' });
   assert.ok(!('IRSPayment' in form941));
   assert.ok(!calls.some((call) => call.sql.includes('SET taxbandits_business_id')));
 });
