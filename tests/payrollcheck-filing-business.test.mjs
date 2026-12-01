@@ -105,7 +105,7 @@ const SUBMIT_ARGS = {
   form: '941',
   taxYear: 2026,
   quarter: 4,
-  pin: '12345',
+  pin: '1234567890',
 };
 
 function assertFilingError(result, status, error) {
@@ -254,7 +254,7 @@ test('941 payload is the Form941Records shape with the known-good 462.15 total',
     employeeCnt: 1,
     taxYear: 2026,
     quarter: 4,
-    pin: '12345',
+    pin: '1234567890',
     tenantId: FILING_TENANT,
   });
   assert.equal(built.ok, true);
@@ -268,8 +268,8 @@ test('941 payload is the Form941Records shape with the known-good 462.15 total',
   assert.equal(record.ReturnHeader.Qtr, 'Q4');
   assert.deepEqual(record.ReturnHeader.Business, { BusinessId: 'business-1', PayerRef: FILING_TENANT });
   assert.deepEqual(record.ReturnHeader.SignatureDetails, {
-    SignatureType: 'ERO',
-    taxPayerPIN: { PIN: '12345' },
+    SignatureType: 'ONLINE_SIGN_PIN',
+    OnlineSignaturePIN: { PIN: '1234567890' },
   });
   assert.equal(record.ReturnHeader.IsThirdPartyDesignee, false);
   assert.deepEqual(record.ReturnHeader.BusinessStatusDetails, {
@@ -303,9 +303,9 @@ test('941 payload is the Form941Records shape with the known-good 462.15 total',
   assert.equal(form941.TotTaxDepositAmt, 0);
   assert.equal(form941.BalanceDueAmt, 462.15);
   assert.equal(form941.OverpaidAmt, 0);
-  assert.ok(!('IRSPaymentType' in record.ReturnData));
-  assert.ok(!('IRSPayment' in record.ReturnData));
-  assert.ok(!('DepositScheduleType' in record.ReturnData));
+  assert.equal(form941.IRSPaymentType, 'EFTPS');
+  assert.ok(!('IRSPayment' in form941));
+  assert.deepEqual(form941.DepositScheduleType, { DepositorType: 'MINTAXLIABILITY' });
 });
 
 test('941 payload caps Social Security wages at the 184,500 wage base', () => {
@@ -321,7 +321,7 @@ test('941 payload caps Social Security wages at the 184,500 wage base', () => {
     employeeCnt: 3,
     taxYear: 2026,
     quarter: 4,
-    pin: '12345',
+    pin: '1234567890',
     tenantId: FILING_TENANT,
   });
   assert.equal(built.ok, true);
@@ -346,7 +346,7 @@ test('941 payload rejects a missing BusinessId, a bad PIN and a bad quarter', ()
     employeeCnt: 1,
     taxYear: 2026,
     quarter: 4,
-    pin: '12345',
+    pin: '1234567890',
     tenantId: FILING_TENANT,
   };
   const missingBusiness = buildTaxBandits941Payload({ ...base, businessId: '' });
@@ -461,6 +461,10 @@ test('filing loader reuses a stored BusinessId and never calls createBusiness', 
   assert.equal(fake.calls.create.length, 0);
   assert.equal(fake.calls.submit.length, 1);
   assert.equal(fake.calls.submit[0].payload.Form941Records[0].ReturnHeader.Business.BusinessId, 'business-stored');
+  const form941 = fake.calls.submit[0].payload.Form941Records[0].ReturnData.Form941;
+  assert.equal(form941.IRSPaymentType, 'EFTPS');
+  assert.deepEqual(form941.DepositScheduleType, { DepositorType: 'MINTAXLIABILITY' });
+  assert.ok(!('IRSPayment' in form941));
   assert.ok(!calls.some((call) => call.sql.includes('SET taxbandits_business_id')));
 });
 

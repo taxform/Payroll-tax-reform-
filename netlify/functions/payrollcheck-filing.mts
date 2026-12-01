@@ -2,7 +2,7 @@
 // Filing queue, submit-filing and refresh-status, behind the same tenancy and
 // RLS as the tax center. Mirrors netlify/functions/payrollcheck-tax-center.mts.
 // Sandbox only: the filing module refuses any host other than the TaxBandits
-// test system, and the 8879-EMP PIN travels in the request body only.
+// test system, and the 10-digit IRS online signature PIN travels in the request body only.
 import type { Config } from "@netlify/functions";
 import {
   getAuthComposition,

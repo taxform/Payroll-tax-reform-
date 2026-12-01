@@ -6,8 +6,8 @@
 // (testapi.taxbandits.com) and the client refuses any other host.
 // Credentials stay server-side only (client id, secret, user token). This module
 // never reads them: the server composition injects a getAccessToken function and
-// this module never logs a token, a credential or a signing PIN. The 8879-EMP
-// PIN is sent in the sandbox request and is never stored in the filing queue.
+// this module never logs a token, a credential or a signing PIN. The 10-digit
+// PIN is sent in the sandbox request and is never stored in the filing queue; the 8879-EMP stays the taxpayer's internal authorization record and is not sent to the API.
 // Filing is included in the $299/year plan (docs/payrollcheck-360-integration-plan.md
 // Slice 6): there is no per-form fee, so no fee is charged or sent to the provider.
 // The Nov 25 standalone-app test filing was accepted by the sandbox but returned
@@ -36,7 +36,7 @@ export const FILING_ACTIONS = ['queue', 'submit-filing', 'refresh-status'];
 export const TAX_BANDITS_BLOCKED_EINS = ['123456789'];
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PIN_PATTERN = /^\d{5}$/;
+const PIN_PATTERN = /^\d{10}$/;
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
@@ -51,7 +51,7 @@ export function roundCents(value) {
 }
 
 // Parse a filing request the way parseTaxCenterRequest parses a tax-center request.
-// submit-filing needs the form, tax year, quarter (941 only) and the 8879-EMP PIN;
+// submit-filing needs the form, tax year, quarter (941 only) and the 10-digit IRS online signature PIN;
 // refresh-status needs the filing id; queue needs nothing else.
 export function parseFilingRequest(input = {}) {
   const errors = [];
@@ -180,7 +180,48 @@ export function computeSandbox941Totals(totals = {}) {
   };
 }
 
-// TaxBandits BusinessType codes (developer.taxbandits.com/docs/Enum —
+// Deposit schedule for Form 941 line 16 (TaxBandits ReturnData.Form941.DepositScheduleType).
+// The Nov 30 smoke test got F14-100079 because the schedule was omitted. The 360 stores
+// no deposit schedule: it is derived here from data the app already has — the tax-center
+// period's deposits, one per finalized pay run, each with its pay date and its tax liability
+// (federal withholding plus employee FICA). IRS line-16 rule: a quarter total of $1,000 or
+// less is paid with the return, so no schedule is sent (MINTAXLIABILITY and nothing else
+// under DepositScheduleType). Above $1,000 a new employer with no lookback history is a
+// monthly depositor: the quarter's liability is grouped by pay-date month. Semiweekly is
+// not derived here: a business whose lookback liability exceeds $50,000 needs an explicit
+// deposit-schedule field on the company profile (follow-up).
+export function buildDepositScheduleType({ totals, quarter} = {}) {
+      const computed = computeSandbox941Totals(totals);
+  if (!computed.ok) return { ok: false, errors: computed.errors};
+  if (!Number.isInteger(quarter) || quarter < 1 || quarter > 4) return { ok: false, errors: ['quarter']};
+    const totalTax = computed.taxCenterTotalTax;
+  if (totalTax <= 1000) return { ok: true, depositSchedule: { DepositorType: 'MINTAXLIABILITY'}};
+  const monthly = [0, 0, 0];
+  const firstMonth = (quarter - 1) * 3 + 1;
+  const deposits = Array.isArray(totals?.deposits)? totals.deposits: [];
+  for (const deposit of deposits) {
+    const payDate = typeof deposit?.payDate === 'string'? deposit.payDate: '';
+    const month = Number(payDate.slice(5, 7));
+    const index = month - firstMonth;
+    if (index >= 0 && index < 3 && isFiniteNumber(deposit?.totalTax)) {
+      monthly[index] = roundCents(monthly[index] + deposit.totalTax);
+    }
+  }
+  return {
+    ok: true,
+    depositSchedule: {
+      DepositorType: 'MONTHLY',
+      MonthlyDepositor: {
+        TaxLiabilityMonth1: monthly[0],
+        TaxLiabilityMonth2: monthly[1],
+        TaxLiabilityMonth3: monthly[2],
+      },
+      TotalQuarterTaxLiabilityAmt: totalTax,
+    },
+  };
+}
+
+  // TaxBandits BusinessType codes (developer.taxbandits.com/docs/Enum —
 // BusinessType is required only for the 94x series): ESTE Estates, PART
 // Partnership, CORP Corporation, EORG Exempt Organization, SPRO Sole
 // Proprietor, SLGOV State and Local Government. TaxBandits has no LLC code:
@@ -275,21 +316,21 @@ export function buildTaxBanditsBusinessCreatePayload(company, tenantId) {
 // BusinessId is supplied the full business details do not have to be passed
 // again. IsSeasonalEmployer sits inside BusinessStatusDetails in the
 // reference, not directly under ReturnHeader.
-// Signature: SignatureType "ERO" with the taxpayer's 5-digit 8879-EMP PIN in
-// taxPayerPIN — the reference's ERO path ("If ERO is chosen, then you can
-// provide the taxpayer PIN in TaxPayerPIN", Form941/Create; both the
-// reference sample and the 941 guide spell the node "taxPayerPIN").
-// ONLINE_SIGN_PIN is the 10-digit IRS online PIN and REPORTING_AGENT is the
-// reporting-agent PIN; neither is this flow. The PIN is part of the request
-// only: it is never copied into the stored filing queue item (see
-// buildFilingQueueItem).
+// Signature: SignatureType "ONLINE_SIGN_PIN" with the 10-digit IRS online
+// signature PIN in OnlineSignaturePIN (TaxBandits API v1.7.3, ValidateForm).
+// Dan picked this path on Dec 1: the sandbox rejects "ERO" (F14-100452), so
+// the ERO path — the taxpayer's 5-digit 8879-EMP PIN in taxPayerPIN — is
+// not sent. The 8879-EMP stays the taxpayer's internal authorization
+// record; the API signature is the IRS online PIN. The PIN is part of the
+// request only: it is never copied into the stored filing queue item
+// (see buildFilingQueueItem).
 // Deposits: the 360 tracks no deposit amounts, so TotTaxDepositAmt is 0,
-// BalanceDueAmt is the whole tax and OverpaidAmt is 0. IRSPaymentType /
-// IRSPayment and DepositScheduleType are omitted: the guide's Schedule B is
-// "(if applicable)" and no deposit schedule is tracked, so there is nothing
-// true to send; a sandbox rejection for a missing schedule surfaces through
-// the extractor and is the next fix, not a value to invent here. Form8974
-// is omitted: there is no payroll tax credit.
+// BalanceDueAmt is the whole tax and OverpaidAmt is 0. The balance due is
+// paid by the customer via EFTPS, so IRSPaymentType is "EFTPS" and no
+// IRSPayment object is sent (EFW would need the customer's bank account).
+// DepositScheduleType is derived by buildDepositScheduleType (see there):
+// $1,000 or less sends MINTAXLIABILITY alone; above that, a monthly
+// schedule with the monthly liabilities and TotalQuarterTaxLiabilityAmt. Form8974 is omitted: there is no payroll tax credit.
 // Columns: Social Security wages are the quarter's wages capped at the
 // $184,500 wage base, Medicare wages are the quarter's wages, and
 // additional-Medicare wages are the wages over $200,000; each Col2 amount is
@@ -305,6 +346,8 @@ export function buildTaxBandits941Payload({ businessId, totals, employeeCnt, tax
   if (!Number.isInteger(quarter) || quarter < 1 || quarter > 4) return { ok: false, errors: ['quarter'] };
   if (!Number.isInteger(employeeCnt) || employeeCnt < 0) return { ok: false, errors: ['employeeCnt'] };
   if (typeof pin !== 'string' || !PIN_PATTERN.test(pin.trim())) return { ok: false, errors: ['pin'] };
+  const depositSchedule = buildDepositScheduleType({ totals, quarter });
+  if (!depositSchedule.ok) return { ok: false, errors: depositSchedule.errors };
   const wages = computed.wages;
   const socialSecurityWages = roundCents(Math.min(wages, SOCIAL_SECURITY_WAGE_BASE));
   const medicareWages = wages;
@@ -329,8 +372,8 @@ export function buildTaxBandits941Payload({ businessId, totals, employeeCnt, tax
               PayerRef: tenantId.trim(),
             },
             SignatureDetails: {
-              SignatureType: 'ERO',
-              taxPayerPIN: { PIN: pin.trim() },
+              SignatureType: 'ONLINE_SIGN_PIN',
+              OnlineSignaturePIN: { PIN: pin.trim() },
             },
             IsThirdPartyDesignee: false,
             BusinessStatusDetails: {
@@ -364,6 +407,8 @@ export function buildTaxBandits941Payload({ businessId, totals, employeeCnt, tax
               IsPayrollTaxCredit: false,
               TotTaxAfterAdjustmentAndNonRfdCr: totalTaxBeforeAdjustment,
               TotTaxDepositAmt: 0,
+              IRSPaymentType: 'EFTPS',
+              DepositScheduleType: depositSchedule.depositSchedule,
               BalanceDueAmt: totalTaxBeforeAdjustment,
               OverpaidAmt: 0,
             },
@@ -498,7 +543,7 @@ async function readTaxBanditsResponseBody(response) {
 }
 
 // Log one JSON line for a sandbox rejection. The request payload is never
-// logged (it contains the 8879-EMP PIN); keys matching the redaction pattern
+// logged (it contains the IRS online signature PIN); keys matching the redaction pattern
 // are replaced, and the raw body is parsed first so the replacer can redact
 // nested keys inside it too.
 function logTaxBanditsRejection({ action, form, statusCode, detail, rawBody }) {
