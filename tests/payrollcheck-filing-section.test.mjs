@@ -192,6 +192,8 @@ test('filing section is in the markup with the sandbox notice and the 941/940/W-
   assert.ok(start !== -1, 'app.html has a #filing section');
   const sectionHtml = appHtml.slice(start, appHtml.indexOf('</section>', start));
   assert.ok(sectionHtml.includes('TEST system only, nothing reaches the IRS.'), 'filing section shows the sandbox notice');
+  assert.ok(sectionHtml.includes('IRS online signature PIN (10 digits)'), 'filing section labels the 10-digit IRS online signature PIN');
+  assert.ok(sectionHtml.includes('You get this PIN from your IRS online account.'), 'filing section explains where the PIN comes from');
   for (const fieldId of ['filing-form', 'filing-form-type', 'filing-tax-year', 'filing-quarter', 'filing-pin', 'filing-message', 'filing-result', 'filing-refresh-status']) {
     assert.ok(sectionHtml.includes(`id="${fieldId}"`), `${fieldId} should be inside #filing`);
   }
@@ -209,12 +211,12 @@ test('filing section becomes visible and shows the latest filing with its status
   assert.match(result, /status queued/);
 });
 
-test('submitting a 941 posts a submit-filing body with the quarter and the 5-digit PIN', async () => {
+test('submitting a 941 posts a submit-filing body with the quarter and the 10-digit IRS online signature PIN', async () => {
   const { document, calls } = await loadApp();
   document.getElementById('filing-form-type').value = '941';
   document.getElementById('filing-tax-year').value = '2026';
   document.getElementById('filing-quarter').value = '3';
-  document.getElementById('filing-pin').value = '12345';
+  document.getElementById('filing-pin').value = '1234567890';
   const before = filingCalls(calls).length;
   document.getElementById('filing-form').listeners.submit({ preventDefault: () => {} });
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -225,7 +227,7 @@ test('submitting a 941 posts a submit-filing body with the quarter and the 5-dig
     tenantId: 'tenant-1',
     form: '941',
     taxYear: 2026,
-    pin: '12345',
+    pin: '1234567890',
     quarter: 3,
   });
   assert.match(document.getElementById('filing-result').textContent, /status submitted/);
@@ -238,7 +240,7 @@ test('submitting a 940 posts a submit-filing body without a quarter and surfaces
   document.getElementById('filing-form-type').value = '940';
   document.getElementById('filing-tax-year').value = '2026';
   document.getElementById('filing-quarter').value = '3';
-  document.getElementById('filing-pin').value = '12345';
+  document.getElementById('filing-pin').value = '1234567890';
   const before = filingCalls(calls).length;
   document.getElementById('filing-form').listeners.submit({ preventDefault: () => {} });
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -251,7 +253,7 @@ test('submitting a 940 posts a submit-filing body without a quarter and surfaces
   assert.match(document.getElementById('filing-message').textContent, /unsupported_form/);
 });
 
-test('a PIN that is not 5 digits does not submit the filing', async () => {
+test('a PIN that is not 10 digits does not submit the filing', async () => {
   const { document, calls } = await loadApp();
   document.getElementById('filing-form-type').value = '941';
   document.getElementById('filing-tax-year').value = '2026';
@@ -261,7 +263,7 @@ test('a PIN that is not 5 digits does not submit the filing', async () => {
   document.getElementById('filing-form').listeners.submit({ preventDefault: () => {} });
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(filingCalls(calls).length, before, 'no filing call for an invalid PIN');
-  assert.equal(document.getElementById('filing-message').textContent, 'Signing PIN must be 5 digits.');
+  assert.equal(document.getElementById('filing-message').textContent, 'IRS online signature PIN must be 10 digits.');
 });
 
 test('refresh status posts refresh-status for the latest filing and shows the new status', async () => {
