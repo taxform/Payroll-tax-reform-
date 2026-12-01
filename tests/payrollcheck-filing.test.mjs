@@ -15,6 +15,7 @@ import {
   parseFilingRequest,
   validateFilingCompany,
   computeSandbox941Totals,
+  buildDepositScheduleType,
   buildTaxBandits941Payload,
   buildTaxBanditsBusinessCreatePayload,
   buildFilingQueueItem,
@@ -75,19 +76,19 @@ test('parseFilingRequest accepts a queue request', () => {
   });
 });
 
-test('parseFilingRequest accepts a 941 submit with a 5-digit 8879-EMP PIN', () => {
+test('parseFilingRequest accepts a 941 submit with a 10-digit IRS online signature PIN', () => {
   const parsed = parseFilingRequest({
     tenantId: 'tenant-1',
     action: 'submit-filing',
     form: '941',
     taxYear: 2026,
     quarter: 4,
-    pin: '12345',
+    pin: '1234567890',
   });
   assert.equal(parsed.ok, true);
   assert.equal(parsed.form, '941');
   assert.equal(parsed.quarter, 4);
-  assert.equal(parsed.pin, '12345');
+  assert.equal(parsed.pin, '1234567890');
 });
 
 test('parseFilingRequest rejects a 941 submit without a quarter', () => {
@@ -96,7 +97,7 @@ test('parseFilingRequest rejects a 941 submit without a quarter', () => {
     action: 'submit-filing',
     form: '941',
     taxYear: 2026,
-    pin: '12345',
+    pin: '1234567890',
   });
   assert.equal(parsed.ok, false);
   assert.ok(parsed.errors.includes('quarter'));
@@ -109,7 +110,7 @@ test('parseFilingRequest rejects an annual form with a quarter and a bad PIN', (
     form: '940',
     taxYear: 2026,
     quarter: 1,
-    pin: '12345',
+    pin: '1234567890',
   });
   assert.equal(withQuarter.ok, false);
   assert.ok(withQuarter.errors.includes('quarter'));
@@ -191,7 +192,7 @@ test('filing queue item never stores the signing PIN', () => {
   assert.equal(built.filing.totalTax, 462.15);
   assert.equal(built.filing.environment, 'sandbox');
   assert.ok(!('pin' in built.filing));
-  assert.ok(!JSON.stringify(built.filing).includes('12345'));
+  assert.ok(!JSON.stringify(built.filing).includes('1234567890'));
 });
 
 test('filing endpoint paths are sandbox paths per form', () => {
@@ -225,7 +226,7 @@ test('sandbox client submits only to the sandbox host', async () => {
       employeeCnt: 1,
       taxYear: 2026,
       quarter: 4,
-      pin: '12345',
+      pin: '1234567890',
       tenantId: FILING_TENANT,
     }).payload,
   });
@@ -443,7 +444,7 @@ const SUBMIT_ARGS = {
     form: '941',
     taxYear: 2026,
     quarter: 4,
-    pin: '12345',
+    pin: '1234567890',
 };
 
 const REFRESH_ARGS = {
@@ -550,10 +551,10 @@ test('filing loader submits the Q4 941 to the sandbox at 462.15', async () => {
     assert.equal(result.filing.totalTax, 462.15);
     assert.equal(result.filing.environment, 'sandbox');
     assert.equal(result.filing.feeNote, FILING_FEE_NOTE);
-    assert.equal(JSON.stringify(result.filing).includes('12345'), false);
+    assert.equal(JSON.stringify(result.filing).includes('1234567890'), false);
     const insert = calls.find((call) => call.sql.includes('INSERT INTO payrollcheck.tax_filings'));
     assert.equal(insert.params[4], 462.15);
-    assert.equal(insert.params.includes('12345'), false);
+    assert.equal(insert.params.includes('1234567890'), false);
     assert.equal(fake.calls.submit.length, 1);
     assert.equal(fake.calls.submit[0].form, '941');
         const record = fake.calls.submit[0].payload.Form941Records[0];
@@ -691,4 +692,62 @@ test('filing loader rejects an unknown action', async () => {
     const loader = createFilingLoader({ query });
     const result = await loader.loadFiling({ tenantId: FILING_TENANT, action: 'bogus' });
     assertFilingError(result, 400, 'invalid_request');
+});
+
+// Deposit schedule derivation: quarter totals above the $1,000 line-16 threshold.
+// The tax-center total is $1,565 (federal withholding $800 + employee FICA $765).
+const ABOVE_1000_TOTALS = {
+  wages: 10000,
+  federalWithholding: 800,
+  socialSecurity: 620,
+  medicare: 145,
+  additionalMedicare: 0,
+  deposits: [
+    { payRunId: 'run-1', payDate: '2026-07-15', totalTax: 500 },
+    { payRunId: 'run-2', payDate: '2026-08-15', totalTax: 600 },
+    { payRunId: 'run-3', payDate: '2026-09-15', totalTax: 465 },
+],
+};
+
+test('buildDepositScheduleType sends only MINTAXLIABILITY at or below $1,000', () => {
+  const result = buildDepositScheduleType({ totals: KNOWN_GOOD_TOTALS, quarter: 3 });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.depositSchedule, { DepositorType: 'MINTAXLIABILITY' });
+});
+
+test('buildDepositScheduleType sends MINTAXLIABILITY at exactly $1,000', () => {
+  const totals = { wages: 5000, federalWithholding: 700, socialSecurity: 186, medicare: 114, additionalMedicare: 0 };
+  const result = buildDepositScheduleType({ totals, quarter: 3 });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.depositSchedule, { DepositorType: 'MINTAXLIABILITY' });
+});
+
+test('buildDepositScheduleType sends a monthly schedule above $1,000', () => {
+  const result = buildDepositScheduleType({ totals: ABOVE_1000_TOTALS, quarter: 3 });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.depositSchedule, {
+    DepositorType: 'MONTHLY',
+    MonthlyDepositor: { TaxLiabilityMonth1: 500, TaxLiabilityMonth2: 600, TaxLiabilityMonth3: 465 },
+    TotalQuarterTaxLiabilityAmt: 1565,
+  });
+});
+
+test('buildTaxBandits941Payload sends the monthly deposit schedule and EFTPS above $1,000', () => {
+  const built = buildTaxBandits941Payload({
+    businessId: 'business-1',
+    totals: ABOVE_1000_TOTALS,
+    employeeCnt: 1,
+    taxYear: 2026,
+    quarter: 3,
+    pin: '1234567890',
+    tenantId: FILING_TENANT,
+  });
+  assert.equal(built.ok, true);
+  const form941 = built.payload.Form941Records[0].ReturnData.Form941;
+  assert.equal(form941.IRSPaymentType, 'EFTPS');
+  assert.deepEqual(form941.DepositScheduleType, {
+    DepositorType: 'MONTHLY',
+    MonthlyDepositor: { TaxLiabilityMonth1: 500, TaxLiabilityMonth2: 600, TaxLiabilityMonth3: 465 },
+    TotalQuarterTaxLiabilityAmt: 1565,
+  });
 });
