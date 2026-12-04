@@ -34,6 +34,21 @@
   to = "/research/2026-payroll-tax-rates-deadlines.html"
   status = 301
 
+[[redirects]]
+  from = "/tools/payroll-tax-calculator.html"
+  to = "/tools/payroll-tax-calculator"
+  status = 301
+
+[[redirects]]
+  from = "/tools/first-hire.html"
+  to = "/tools/first-hire"
+  status = 301
+
+[[redirects]]
+  from = "/tools/payroll-compliance-audit.html"
+  to = "/tools/payroll-compliance-audit"
+  status = 301
+
 [[headers]]
   for = "/*"
   [headers.values]
