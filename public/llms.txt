@@ -15,6 +15,8 @@ For the full text of our answers and the 2026 federal figures in one file, see [
 - [Latest Payroll Tax Updates & 2026 IRS Changes](https://payrolltaxreform.com/updates.html)
 - [Payroll Tax Resources & Official IRS Forms Directory](https://payrolltaxreform.com/resources.html)
 
+- [Payroll software cost comparison for 1–25 employees](https://payrolltaxreform.com/payroll-software-cost-comparison.html): estimate monthly fees from dated list prices and compare filing needs.
+
 ## Original research and press
 
 - [Employer Payroll Tax by Salary (2026): federal employer cost for 25 salaries, Social Security wage base 2016–2026, CSV/JSON data](https://payrolltaxreform.com/research/employer-payroll-tax-by-salary-2026.html)
