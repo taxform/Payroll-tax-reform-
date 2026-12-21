@@ -14,6 +14,24 @@
   status = 301
 
 [[redirects]]
+  from = "/payrollcheck"
+  to = "/"
+  status = 410
+  force = true
+
+[[redirects]]
+  from = "/payrollcheck/*"
+  to = "/"
+  status = 410
+  force = true
+
+[[redirects]]
+  from = "/tools/payroll-compliance-audit.html"
+  to = "/"
+  status = 410
+  force = true
+
+[[redirects]]
   from = "/payrollcheck/app"
   to = "/payrollcheck/app.html"
   status = 200
