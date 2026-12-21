@@ -20,6 +20,12 @@
   force = true
 
 [[redirects]]
+  from = "/payrollcheck/"
+  to = "/"
+  status = 410
+  force = true
+
+[[redirects]]
   from = "/payrollcheck/*"
   to = "/"
   status = 410
